@@ -14,3 +14,6 @@ simple = { limit = 120, period = 60 }
 name = "WRITES"
 namespace_id = "34702"
 simple = { limit = 20, period = 60 }
+
+[vars]
+SITE_KEY = "0x4AAAAAAHJAD5C4lm3xg_A_"
