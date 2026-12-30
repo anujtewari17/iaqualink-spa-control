@@ -19,7 +19,6 @@ export const authMiddleware = async (req, res, next) => {
   // Validate the key first
   const valid = await accessKeyService.validateKey(key);
   if (!valid) {
-    console.log(`[Auth] Invalid key: ${key}`);
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

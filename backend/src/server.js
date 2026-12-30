@@ -1,3 +1,4 @@
+import { cloudflareOnly } from './middleware/cloudflare.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -23,13 +24,14 @@ const PORT = process.env.PORT || 3001;
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
+  max: 1800, // Allow five-second polling by several guests sharing Wi-Fi
+  keyGenerator: (req, res) => res.locals.clientIP || req.ip,
   message: 'Too many requests from this IP, please try again later.'
 });
 
 // Security middleware
 app.use(helmet());
-app.use(limiter);
+app.use('/api', cloudflareOnly(process.env.ORIGIN_SECRET), limiter);
 
 // CORS configuration
 const corsOptions = {
