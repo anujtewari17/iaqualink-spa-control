@@ -106,6 +106,13 @@ function App() {
     device: null
   });
   const [sessionRequired, setSessionRequired] = useState(false);
+  const resumeGuest = React.useCallback(active => {
+    setWithinSpaHours(getWithinSpaHours());
+    setSpaData(previous => ({ ...previous, lastUpdate: null, connected: false }));
+    setLoading(active);
+    setSessionRequired(!active);
+    setWifiError('');
+  }, []);
   const [sessionMessage, setSessionMessage] = useState('');
 
   const applyBackendStatus = (status) => {
@@ -459,7 +466,7 @@ function App() {
   }, [location.search]);
 
   if (!isAdminRoute && authenticated && wifiError) {
-    return <NetworkGate unavailable={wifiError === 'wifi_unavailable'} />;
+    return <NetworkGate onAllowed={resumeGuest} unavailable={wifiError === 'wifi_unavailable'} />;
   }
   if (!authenticated) {
     return <Login onLogin={handleLogin} />;

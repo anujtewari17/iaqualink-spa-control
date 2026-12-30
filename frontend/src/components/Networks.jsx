@@ -1,18 +1,75 @@
-import React, { useEffect, useState } from 'react';
-import api from '../services/spaAPI';
+import React, { useEffect, useRef, useState } from 'react';
+import api, { getSpaSessionStatus } from '../services/spaAPI';
 
 const endpoint = '/api/networks';
 
-export function NetworkGate({ unavailable }) {
+export function NetworkGate({ unavailable, onAllowed }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const check = useRef(null);
+
+  useEffect(() => {
+    let stopped = false;
+    let pending = false;
+    let timer;
+    let attempts = 0;
+    async function retry(manual = false) {
+      if (stopped || pending || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      if (manual) setChecking(true);
+      try {
+        // This read checks the current network without starting a session.
+        const session = await getSpaSessionStatus();
+        if (!stopped && typeof session?.active === 'boolean') {
+          stopped = true;
+          onAllowed(session.active);
+        }
+      } catch (error) {
+        if (stopped) return;
+        if (error.response?.status === 401) {
+          stopped = true;
+          window.location.reload();
+        } else if (manual) {
+          setMessage(error.response?.data?.error === 'wifi_required'
+            ? 'This connection is still unrecognized. We’ll keep checking.'
+            : 'Could not check access yet. We’ll try again.');
+        }
+      } finally {
+        pending = false;
+        if (!stopped) {
+          setChecking(false);
+          timer = setTimeout(retry, ++attempts < 12 ? 10000 : 30000);
+        }
+      }
+    }
+    check.current = () => retry(true);
+    const resume = () => retry();
+    const connection = navigator.connection;
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', resume);
+    connection?.addEventListener('change', resume);
+    // Safari may stay online throughout a network handoff.
+    timer = setTimeout(retry, 5000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('pageshow', resume);
+      document.removeEventListener('visibilitychange', resume);
+      connection?.removeEventListener('change', resume);
+    };
+  }, [onAllowed]);
+
   async function request() {
     setBusy(true);
     try {
       await api.post(endpoint + '/request');
       setSent(true);
-      setMessage('Request sent. Once your host approves, tap Check access.');
+      setMessage('Request sent. This page will update when your host approves.');
     } catch (error) {
       setMessage(error.response?.status === 409 ? 'Your connection changed. Tap Check access.'
         : 'Please wait a few minutes and try again, or contact your host.');
@@ -22,13 +79,13 @@ export function NetworkGate({ unavailable }) {
     <p className="eyebrow">Spa control</p>
     <h1>{unavailable ? 'Unable to check access' : 'Connect to the property Wi-Fi'}</h1>
     {!unavailable && <>
-      <p>Turn off cellular data, VPN or Private Relay and tap Check access. Already on the property Wi-Fi? Send your network address to your host for approval.</p>
+      <p>This page checks automatically when you reconnect. Already on the property Wi-Fi? If access stays blocked, request approval from your host.</p>
       <button className="btn-primary" disabled={sent || busy} onClick={request}>
         {sent ? 'Request sent' : busy ? 'Sending…' : 'Request access'}
       </button>
     </>}
     {message && <p role="status">{message}</p>}
-    <button className="btn-action" onClick={() => window.location.reload()}>Check access</button>
+    <button className="btn-action" disabled={checking} onClick={() => check.current?.()}>{checking ? 'Checking…' : 'Check access'}</button>
   </section></main>;
 }
 
