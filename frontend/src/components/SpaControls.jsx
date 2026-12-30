@@ -2,6 +2,7 @@ import React from 'react';
 
 function SpaControls({
   spaMode,
+  spaHeater,
   spaTemp,
   jetPump,
   filterPump,
@@ -14,9 +15,6 @@ function SpaControls({
   const spaButtonClasses = ['ctrl-btn', 'spa-btn'];
   if (spaMode) {
     spaButtonClasses.push('active');
-    if (typeof spaTemp === 'number' && spaTemp < 100) {
-      spaButtonClasses.push('danger');
-    }
   }
 
   const spaLabel = spaMode
@@ -39,6 +37,12 @@ function SpaControls({
         </div>
       </div>
       
+      <p role="status" style={{ marginBottom: '1rem' }}>
+        {connected
+          ? `Spa mode ${spaMode ? 'on' : 'off'} · ${spaHeater ? 'Heater reported on' : 'Heating unconfirmed'}`
+          : 'Equipment status unavailable'}
+      </p>
+
       {commandMessage && (
         <div className="muted" role="status" style={{ marginBottom: '1rem', textAlign: 'center', fontStyle: 'italic' }}>
           {commandMessage}

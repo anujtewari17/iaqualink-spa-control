@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { startSpaSession } from '../services/spaAPI';
 
-const AccessGate = ({ onUnlocked }) => {
+const AccessGate = ({ onUnlocked, withinSpaHours }) => {
     const [hours, setHours] = useState(1);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -23,6 +23,15 @@ const AccessGate = ({ onUnlocked }) => {
             setLoading(false);
         }
     };
+
+    if (!withinSpaHours) {
+        return <main className="app">
+            <section className="card status-card">
+                <h1>Spa access is closed</h1>
+                <p>Guest hours are 5 AM to 10 PM Pacific. Controls reopen at 5 AM.</p>
+            </section>
+        </main>;
+    }
 
     return (
         <div className="app-shell">

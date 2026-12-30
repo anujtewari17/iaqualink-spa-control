@@ -13,7 +13,9 @@ import {
 } from './services/spaAPI';
 
 const getWithinSpaHours = () => {
-  const hour = new Date().getHours();
+  const hour = Number(new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit', hourCycle: 'h23', timeZone: 'America/Los_Angeles'
+  }).format(new Date()));
   return hour >= 5 && hour < 22; // 5am - 10pm (lockout 10p-5a)
 };
 
@@ -122,8 +124,8 @@ function App() {
       setLastKnownRate(status.lastHeatingRate);
     }
 
-    // Track history if spa mode active (heater may not always report separately)
-    if ((!!status.spaHeater || !!status.spaMode) && currentTemp !== null) {
+    // Circulation alone does not establish a heating trend.
+    if (status.connected && status.spaHeater && status.spaMode && currentTemp !== null) {
       setHeatingHistory(prev => {
         const newEntry = { temp: currentTemp, time: now.getTime() };
         // Keep last 30 minutes of history
@@ -173,7 +175,7 @@ function App() {
   };
 
   const calculateHeatEstimate = () => {
-    if ((!spaData.spaHeater && !spaData.spaMode) || !spaData.spaTemp) return null;
+    if (!spaData.connected || !spaData.spaHeater || !spaData.spaMode || !spaData.spaTemp) return null;
     const target = spaData.spaSetPoint || 101;
     if (spaData.spaTemp >= target) return { eta: 'Ready! 🎉', ratePerHr: null, hasRealData: true };
 
@@ -467,7 +469,7 @@ function App() {
             <p className="eyebrow">Spa Control</p>
             <h1 style={{ marginBottom: '1rem' }}>Quick access</h1>
 
-            {(spaData.spaHeater || spaData.spaMode) && spaData.spaTemp && spaData.spaTemp < (spaData.spaSetPoint || 101) && (() => {
+            {spaData.connected && spaData.spaHeater && spaData.spaMode && spaData.spaTemp && spaData.spaTemp < (spaData.spaSetPoint || 101) && (() => {
               const estimate = calculateHeatEstimate();
               if (!estimate) return null;
               const progressPct = Math.min(100, Math.max(0, ((spaData.spaTemp - 60) / ((spaData.spaSetPoint || 101) - 60)) * 100));
@@ -516,7 +518,7 @@ function App() {
               {spaData.connected ? '🟢 Online' : '🔴 Offline'}
             </span>
             <span className={`pill ${withinSpaHours ? 'pill-info' : 'pill-warning'}`}>
-              {withinSpaHours ? '5a–10p Access' : 'Outside hours (10p-5a)'}
+              {withinSpaHours ? '5a–10p PT Access' : 'Outside hours (10p–5a PT)'}
             </span>
             {spaData.session?.active && (
               <span className="pill pill-ghost" style={{ border: '1px solid rgba(255,255,255,0.2)', color: 'var(--brand)' }}>
@@ -574,7 +576,7 @@ function App() {
           loading && !spaData.lastUpdate ? (
             loadingScreen
           ) : sessionRequired ? (
-            <AccessGate onUnlocked={fetchSpaStatus} />
+            <AccessGate withinSpaHours={withinSpaHours} onUnlocked={fetchSpaStatus} />
           ) : (
             guestPage
           )

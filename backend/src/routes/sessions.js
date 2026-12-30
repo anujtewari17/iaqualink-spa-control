@@ -1,10 +1,11 @@
+import { requireGuestHours } from '../middleware/spaHours.js';
 import express from 'express';
 import sessionService from '../services/sessionService.js';
 import iaqualinkService from '../services/iaqualink.js';
 
 const router = express.Router();
 
-router.post('/start', async (req, res) => {
+router.post('/start', requireGuestHours, async (req, res) => {
     try {
         const key = req.headers['x-access-key'];
         const { hours } = req.body;

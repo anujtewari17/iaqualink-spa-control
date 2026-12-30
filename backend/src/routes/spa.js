@@ -1,3 +1,4 @@
+import { requireGuestHours } from '../middleware/spaHours.js';
 import express from 'express';
 import iaqualinkService from '../services/iaqualink.js';
 import { isLocationAllowed, locations } from '../services/location.js';
@@ -82,7 +83,7 @@ function scheduleAutoShutdown() {
   console.log('Auto shutdown scheduled in 3 hours');
 }
 
-router.post('/toggle/:device', async (req, res) => {
+router.post('/toggle/:device', requireGuestHours, async (req, res) => {
   try {
     const { device } = req.params;
     console.log(`Toggle request for ${device} from ${req.ip}`);
@@ -139,7 +140,7 @@ router.post('/toggle/:device', async (req, res) => {
 });
 
 // Set spa temperature
-router.post('/set-temperature', async (req, res) => {
+router.post('/set-temperature', requireGuestHours, async (req, res) => {
   try {
     const { temperature } = req.body;
     console.log(`Set temperature request to ${temperature} from ${req.ip}`);
