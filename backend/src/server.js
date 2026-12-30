@@ -1,3 +1,5 @@
+import { shutdownSchedule, circulationCheckSchedule, timezone } from './services/nightCheck.js';
+import { monitorNight } from './services/nightMonitor.js';
 import { cloudflareOnly } from './middleware/cloudflare.js';
 import express from 'express';
 import cors from 'cors';
@@ -156,20 +158,9 @@ cron.schedule('* * * * *', async () => {
   }
 });
 
-// Cron job to turn off equipment nightly at 12 AM Pacific Time (failsafe)
-cron.schedule(
-  '0 22,0,1,2,3,4,5 * * *',
-  async () => {
-    try {
-      console.log('[Cron] Nightly shutdown triggered');
-      await iaqualinkService.turnOffAllEquipment();
-      console.log('[Cron] Nightly shutdown completed');
-    } catch (err) {
-      console.error('[Cron] Nightly shutdown failed:', err.message);
-    }
-  },
-  { timezone: 'America/Los_Angeles' }
-);
+// Keep the controller's 11 PM maintenance window free of scheduled shutdowns.
+cron.schedule(shutdownSchedule, () => monitorNight(true), { timezone, noOverlap: true });
+cron.schedule(circulationCheckSchedule, () => monitorNight(false), { timezone, noOverlap: true });
 
 // Daily usage report at 1:05 AM Pacific Time
 cron.schedule(

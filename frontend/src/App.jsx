@@ -35,6 +35,7 @@ function App() {
     return !!storedKey;
   });
   const [isAdmin, setIsAdmin] = useState(null);
+  const [night, setNight] = useState(null);
   const [guestStatus, setGuestStatus] = useState(null);
   const [monthlyStats, setMonthlyStats] = useState(null);
   const [sessionHistory, setSessionHistory] = useState([]);
@@ -148,6 +149,7 @@ function App() {
       const res = await getActiveReservation();
       // If we got here, we are an admin (no 403 error)
       setGuestStatus(res.guestStatus);
+      setNight(res.night);
       setMonthlyStats(res.monthlyStats);
       setIsAdmin(true);
 
@@ -564,7 +566,7 @@ function App() {
           isAdmin === null ? (
             loadingScreen
           ) : isAdmin ? (
-            <AdminPanel guestStatus={guestStatus} monthlyStats={monthlyStats} sessionHistory={sessionHistory} onRefresh={checkAdmin} />
+            <AdminPanel night={night} guestStatus={guestStatus} monthlyStats={monthlyStats} sessionHistory={sessionHistory} onRefresh={checkAdmin} />
           ) : (
             <Login onLogin={handleLogin} />
           )

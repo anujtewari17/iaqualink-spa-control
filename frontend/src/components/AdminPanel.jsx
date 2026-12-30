@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { clearSpaSession } from '../services/spaAPI';
+import api, { clearSpaSession } from '../services/spaAPI';
 
 function formatDate(dateStr) {
   const date = new Date(dateStr);
@@ -10,7 +10,7 @@ function formatDate(dateStr) {
   });
 }
 
-const AdminPanel = ({ guestStatus, monthlyStats, sessionHistory = [], onRefresh }) => {
+const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onRefresh }) => {
   const [clearing, setClearing] = useState(false);
 
   const handleClearSession = async () => {
@@ -64,6 +64,7 @@ const AdminPanel = ({ guestStatus, monthlyStats, sessionHistory = [], onRefresh 
         </header>
 
         <main className="app-main">
+          {night && <NightChecks report={night} onRefresh={onRefresh} />}
           <div className="card glass-card" style={{ padding: '2rem' }}>
             <div className="status-chips">
               <span className={`pill pill-success`}>
@@ -218,3 +219,51 @@ const AdminPanel = ({ guestStatus, monthlyStats, sessionHistory = [], onRefresh 
 };
 
 export default AdminPanel;
+
+function NightChecks({ report, onRefresh }) {
+  const { channels, history } = report;
+  const [test, setTest] = useState('');
+  const sendTest = async () => {
+    setTest('Sending…');
+    try {
+      await api.post('/api/keys/test-email');
+      setTest('Accepted by the email provider. Check your inbox and spam folder.');
+    } catch (error) {
+      setTest(error.response?.status === 429 ? 'Please wait one minute before retrying.'
+        : 'Email failed. Check the recipient and email settings in Render.');
+    }
+  };
+  const clock = new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    timeZone: 'America/Los_Angeles'
+  });
+  const latest = history[0];
+  return (
+    <section className="card glass-card" style={{ padding: '1.5rem' }}>
+      <div className="control-header">
+        <h2>Overnight checks</h2>
+        <button className="btn-action" onClick={onRefresh}>Refresh</button>
+      </div>
+      {latest ? (
+        <div role={latest.ok ? 'status' : 'alert'}>
+          <p className="small-label">{latest.label} · {clock.format(new Date(latest.time))} PT</p>
+          <p style={{ color: latest.ok ? '#60e4c1' : '#ffbf69' }}>{latest.message} {latest.email}</p>
+          {!latest.ok && <p>Check the equipment in iAquaLink.</p>}
+        </div>
+      ) : <p>No checks recorded yet.</p>}
+      <p className="muted">{channels.length
+        ? 'Alert settings detected for ' + channels.join(' and ')
+        : 'Dashboard only. Email and SMS alerts are not configured.'}</p>
+      {channels.includes('Email') && <div style={{ marginTop: '1rem' }}>
+        <button className="btn-action" disabled={test === 'Sending…'} onClick={sendTest}>Send test email</button>
+        <p role="status">{test}</p>
+      </div>}
+      {history.length > 1 && <details style={{ marginTop: '1rem' }}>
+        <summary>Earlier checks ({history.slice(1).filter(item => !item.ok).length} warnings)</summary>
+        {history.slice(1).map(item => (
+          <p key={item.time}>{clock.format(new Date(item.time))} PT · {item.message} {item.email}</p>
+        ))}
+      </details>}
+    </section>
+  );
+}

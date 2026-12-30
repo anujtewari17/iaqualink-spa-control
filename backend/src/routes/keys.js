@@ -1,3 +1,5 @@
+import notifications from '../services/notification.js';
+import { nightReport } from '../services/nightMonitor.js';
 import express from 'express';
 import sessionService from '../services/sessionService.js';
 import usageLogger from '../services/usageLogger.js';
@@ -18,6 +20,7 @@ router.get('/', async (req, res) => {
   const monthlyStats = usageLogger.getMonthlyStats();
 
   res.json({
+    night: await nightReport(),
     guestStatus: {
       code: guestKey,
       active: !!session,
@@ -42,6 +45,17 @@ router.get('/sessions', async (req, res) => {
   );
   
   res.json(sortedSessions);
+});
+
+let nextTest = 0;
+router.post('/test-email', async (req, res) => {
+  if (req.get('x-access-key') !== process.env.ACCESS_KEY) return res.sendStatus(403);
+  if (!notifications.channels.includes('Email')) return res.sendStatus(503);
+  if (Date.now() < nextTest) return res.sendStatus(429);
+  nextTest = Date.now() + 60000;
+  const accepted = await notifications.sendEmail('Spa alert test',
+    'Your spa alert email is working. This test did not operate any equipment.');
+  return res.sendStatus(accepted ? 200 : 502);
 });
 
 export default router;

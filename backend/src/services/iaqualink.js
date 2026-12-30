@@ -1,3 +1,4 @@
+import { equipmentState } from './nightCheck.js';
 import axios from 'axios';
 import dotenv from 'dotenv';
 import usageLogger from './usageLogger.js';
@@ -141,7 +142,7 @@ class IaqualinkService {
     }
   }
 
-  async getSpaStatus() {
+  async getSpaStatus({ verify = false } = {}) {
     await this.ensureAuthenticated();
 
     try {
@@ -196,6 +197,9 @@ class IaqualinkService {
         auxCircuits: auxDetails
       };
 
+      if (verify) {
+        status.equipment = equipmentState(flatStatus, auxDetails?.[this.jetPumpCommand]?.state ?? rawJet);
+      }
       return status;
 
     } catch (error) {
@@ -278,6 +282,14 @@ class IaqualinkService {
   }
 
   async turnOffAllEquipment() {
+    // Session expiry and the overnight timer can fire in the same minute.
+    if (!this.shutdownPending) {
+      this.shutdownPending = this.shutdownOnce().finally(() => { this.shutdownPending = null; });
+    }
+    return this.shutdownPending;
+  }
+
+  async shutdownOnce() {
     await this.ensureAuthenticated();
     const status = await this.getSpaStatus();
     const actions = [];
