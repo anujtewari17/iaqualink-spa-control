@@ -13,7 +13,7 @@ const api = axios.create({
 // Attach access key from localStorage if present
 api.interceptors.request.use((config) => {
   const key = localStorage.getItem('accessKey');
-  if (key) {
+  if (key && !config.headers.has('x-access-key')) {
     config.headers['x-access-key'] = key;
   }
   return config;
@@ -23,7 +23,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.data?.error === 'verification_required') {
+    const reason = error.response?.data?.error;
+    if (reason === 'wifi_required' || reason === 'wifi_unavailable') {
+      window.dispatchEvent(new CustomEvent('wifi-blocked', { detail: reason }));
+    }
+    if (reason === 'verification_required') {
       window.dispatchEvent(new Event('verification-expired'));
     }
     return Promise.reject(error);

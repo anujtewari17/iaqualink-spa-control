@@ -17,7 +17,8 @@
     "helmet": "^7.0.0",
     "node-cron": "^4.7.0",
     "nodemailer": "^11.4.1",
-    "twilio": "^4.15.0"
+    "twilio": "^4.15.0",
+    "ipaddr.js": "1.9.1"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"

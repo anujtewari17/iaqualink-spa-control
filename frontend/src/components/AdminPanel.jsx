@@ -1,3 +1,4 @@
+import Networks from './Networks';
 import React, { useState } from 'react';
 import api, { clearSpaSession } from '../services/spaAPI';
 
@@ -64,6 +65,7 @@ const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onR
         </header>
 
         <main className="app-main">
+          <Networks />
           {night && <NightChecks report={night} onRefresh={onRefresh} />}
           <div className="card glass-card" style={{ padding: '2rem' }}>
             <div className="status-chips">

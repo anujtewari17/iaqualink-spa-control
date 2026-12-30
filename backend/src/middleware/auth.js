@@ -1,3 +1,4 @@
+import { guestNetwork } from '../services/networks.js';
 import dotenv from 'dotenv';
 import accessKeyService from '../services/accessKeyService.js';
 import sessionService from '../services/sessionService.js';
@@ -22,6 +23,16 @@ export const authMiddleware = async (req, res, next) => {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  if (key === accessKeyService.guestKey && !res.locals.networkChecked) {
+    return guestNetwork(req, res, () => {
+      res.locals.networkChecked = true;
+      return checkSession(req, res, next, key);
+    });
+  }
+  return checkSession(req, res, next, key);
+};
+
+async function checkSession(req, res, next, key) {
   // Allow session routes to be accessed without an active session
   if (req.baseUrl.includes('/sessions') || req.path.includes('/sessions')) {
       return next();

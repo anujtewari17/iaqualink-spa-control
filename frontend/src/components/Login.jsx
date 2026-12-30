@@ -12,7 +12,7 @@ function Login({ onLogin }) {
     } catch (err) {
       // If it's a 402, the key is valid but payment is required.
       // We should treat this as a successful login so the App can show the PaymentGate.
-      if (err.response?.status === 402) {
+      if (err.response?.status === 402 || err.response?.data?.error === 'wifi_required') {
         onLogin(k);
         return;
       }

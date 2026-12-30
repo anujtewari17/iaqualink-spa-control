@@ -1,3 +1,4 @@
+import { NetworkGate } from './components/Networks';
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import SpaControls from './components/SpaControls';
@@ -35,6 +36,12 @@ function App() {
     return !!storedKey;
   });
   const [isAdmin, setIsAdmin] = useState(null);
+  const [wifiError, setWifiError] = useState('');
+  useEffect(() => {
+    const blocked = event => setWifiError(event.detail);
+    window.addEventListener('wifi-blocked', blocked);
+    return () => window.removeEventListener('wifi-blocked', blocked);
+  }, []);
   const [night, setNight] = useState(null);
   const [guestStatus, setGuestStatus] = useState(null);
   const [monthlyStats, setMonthlyStats] = useState(null);
@@ -171,6 +178,7 @@ function App() {
 
   const handleLogin = (key) => {
     localStorage.setItem('accessKey', key);
+    setWifiError('');
     setAuthenticated(true);
     // Explicitly re-check admin status after a manual login
     checkAdmin();
@@ -427,11 +435,11 @@ function App() {
   }, [authenticated, isAdminRoute, localStorage.getItem('accessKey')]);
 
   useEffect(() => {
-    if (!authenticated || isAdminRoute || sessionRequired) return;
+    if (!authenticated || isAdminRoute || sessionRequired || wifiError) return;
     fetchSpaStatus();
     const interval = setInterval(fetchSpaStatus, 5000);
     return () => clearInterval(interval);
-  }, [authenticated, isAdminRoute, sessionRequired]);
+  }, [authenticated, isAdminRoute, sessionRequired, wifiError]);
 
   // Priority: Handle new keys in the URL even if already authenticated
   useEffect(() => {
@@ -450,6 +458,9 @@ function App() {
     }
   }, [location.search]);
 
+  if (!isAdminRoute && authenticated && wifiError) {
+    return <NetworkGate unavailable={wifiError === 'wifi_unavailable'} />;
+  }
   if (!authenticated) {
     return <Login onLogin={handleLogin} />;
   }

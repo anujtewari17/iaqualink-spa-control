@@ -1,3 +1,4 @@
+import networkRoutes from './routes/networks.js';
 import { shutdownSchedule, circulationCheckSchedule, timezone } from './services/nightCheck.js';
 import { monitorNight } from './services/nightMonitor.js';
 import { cloudflareOnly } from './middleware/cloudflare.js';
@@ -47,6 +48,8 @@ app.use(cors(corsOptions));
 // Body Parsing
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+
+app.use('/api/networks', networkRoutes);
 
 // Logging
 app.use((req, res, next) => {
