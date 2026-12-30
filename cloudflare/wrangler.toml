@@ -1,0 +1,16 @@
+name = "spa-api"
+main = "worker.mjs"
+compatibility_date = "2025-09-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "spa.anujtewari.net/api/*", zone_name = "anujtewari.net" }]
+
+[[ratelimits]]
+name = "READS"
+namespace_id = "34701"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "WRITES"
+namespace_id = "34702"
+simple = { limit = 20, period = 60 }

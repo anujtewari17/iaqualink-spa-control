@@ -12,3 +12,8 @@ backend/.env
 # Logs
 npm-debug.log*
 
+
+cloudflare/.dev.vars*
+cloudflare/.env*
+cloudflare/.wrangler/
+cloudflare/node_modules/
