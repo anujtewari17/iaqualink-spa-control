@@ -670,3 +670,17 @@ p {
 .wifi-request { padding: 1rem; border-radius: 1rem; background: #fbbf2415; border: 1px solid #fbbf2450; }
 .wifi-request p { margin: .75rem 0; }
 .wifi-card button:disabled { opacity: .55; cursor: default; }
+
+.heat-forecast {
+  display: grid;
+  gap: .5rem;
+  padding: .9rem;
+  background: rgba(255, 165, 0, .08);
+  border: 1px solid rgba(255, 165, 0, .25);
+  border-radius: 12px;
+}
+.heat-forecast strong { font-size: 1rem; color: #ffce82; }
+.heat-forecast small, .heat-labels { font-size: .8rem; color: #d4dcea; }
+.heat-track { height: 6px; background: #ffffff20; border-radius: 10px; }
+.heat-track > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff9526,#ffcb49); }
+.heat-labels { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }

@@ -1,3 +1,4 @@
+import { canForecast, measuredRate, heatForecast } from './services/heatForecast';
 import { NetworkGate } from './components/Networks';
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -76,24 +77,11 @@ function App() {
   useEffect(() => {
     localStorage.setItem('spaHeatingHistory', JSON.stringify(heatingHistory));
 
-    // Sync newly calculated rates to the backend
-    if (heatingHistory.length >= 2) {
-      const first = heatingHistory[0];
-      const last = heatingHistory[heatingHistory.length - 1];
-      const timeDiffMin = (last.time - first.time) / 60000;
-      
-      if (timeDiffMin >= 3) { // Require 3 mins of data for a "real" rate sync
-        const ratePerMin = (last.temp - first.temp) / timeDiffMin;
-        const ratePerHr = ratePerMin * 60;
-        
-        // Only sync if the rate is realistic (5 to 60 F/hr)
-        if (ratePerHr >= 5 && ratePerHr <= 60) {
-          if (!lastKnownRate || Math.abs(ratePerHr - lastKnownRate) > 2) {
-            setLastKnownRate(ratePerHr);
-            setHeatingRate(ratePerHr).catch(e => console.error('Failed to sync rate', e));
-          }
-        }
-      }
+    if (!canForecast(spaData, withinSpaHours)) return;
+    const rate = measuredRate(heatingHistory);
+    if (rate && (!lastKnownRate || Math.abs(rate - lastKnownRate) > 2)) {
+      setLastKnownRate(rate);
+      setHeatingRate(rate).catch(e => console.error('Failed to sync rate', e));
     }
   }, [heatingHistory, lastKnownRate]);
 
@@ -135,12 +123,14 @@ function App() {
       setLastKnownRate(status.lastHeatingRate);
     }
 
-    // Circulation alone does not establish a heating trend.
-    if (status.connected && status.spaHeater && status.spaMode && currentTemp !== null) {
+    if (canForecast(status, getWithinSpaHours())) {
       setHeatingHistory(prev => {
         const newEntry = { temp: currentTemp, time: now.getTime() };
         // Keep last 30 minutes of history
-        const filtered = prev.filter(h => now.getTime() - h.time < 30 * 60 * 1000);
+        const timer = status.session?.endTime || null;
+        newEntry.timer = timer;
+        const filtered = prev.filter(h => h.timer === timer && h.time <= now.getTime()
+          && now.getTime() - h.time < 30 * 60 * 1000);
         // Only add if temp changed or it's been a while (1 min)
         const last = filtered[filtered.length - 1];
         if (!last || last.temp !== currentTemp || now.getTime() - last.time >= 60000) {
@@ -149,7 +139,7 @@ function App() {
         return filtered;
       });
     } else {
-      setHeatingHistory([]); // Reset when both are off
+      setHeatingHistory([]);
     }
   };
 
@@ -185,67 +175,6 @@ function App() {
     setAuthenticated(true);
     // Explicitly re-check admin status after a manual login
     checkAdmin();
-  };
-
-  const calculateHeatEstimate = () => {
-    if (!spaData.connected || !spaData.spaHeater || !spaData.spaMode || !spaData.spaTemp) return null;
-    const target = spaData.spaSetPoint || 101;
-    if (spaData.spaTemp >= target) return { eta: 'Ready! 🎉', ratePerHr: null, hasRealData: true };
-
-    const diff = target - spaData.spaTemp;
-
-    if (heatingHistory.length >= 2) {
-      const first = heatingHistory[0];
-      const last = heatingHistory[heatingHistory.length - 1];
-      const tempDiff = last.temp - first.temp;
-      const timeDiffMin = (last.time - first.time) / (1000 * 60);
-
-      if (timeDiffMin >= 3) { // Require at least 3 minutes to trust the "live" trend
-        let ratePerHr;
-        let hasRealData = false;
-
-        if (tempDiff > 0) {
-          const ratePerMin = tempDiff / timeDiffMin;
-          ratePerHr = ratePerMin * 60;
-          hasRealData = true;
-        } else {
-          // Temp is flat or decreasing (cycling) - fall back to 30F/hr floor as requested
-          ratePerHr = Math.max(lastKnownRate || 30, 30);
-          hasRealData = false;
-        }
-
-        // Final safety check: if rate is absurdly low, use 30F/hr fallback
-        if (ratePerHr < 5) ratePerHr = 30;
-
-        let minsRemaining = Math.ceil(diff / (ratePerHr / 60));
-        
-        // Cap the estimate at 8 hours (480 mins) to prevent UI breakage from crazy numbers
-        if (minsRemaining > 480) minsRemaining = 480;
-
-        const readyTime = new Date(Date.now() + minsRemaining * 60 * 1000);
-        const timeStr = readyTime.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        
-        return {
-          eta: minsRemaining >= 480 ? `~8+ hours  ·  ready later` : `~${minsRemaining} min  ·  ready by ${timeStr}`,
-          ratePerHr: hasRealData ? ratePerHr.toFixed(1) : `${ratePerHr.toFixed(1)} (est)`,
-          hasRealData
-        };
-      }
-    }
-
-    // Not enough time elapsed yet (less than 3 mins) - Use 30F/hr or stored rate
-    const fallbackRate = Math.max(lastKnownRate || 30, 30);
-    let minsRemaining = Math.ceil(diff / (fallbackRate / 60));
-    if (minsRemaining > 480) minsRemaining = 480;
-
-    const readyTime = new Date(Date.now() + minsRemaining * 60 * 1000);
-    const timeStr = readyTime.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    
-    return { 
-      eta: minsRemaining >= 480 ? `~8+ hours  ·  ready later` : `~${minsRemaining} min  ·  ready by ${timeStr}`, 
-      ratePerHr: `${fallbackRate.toFixed(1)} (est)`, 
-      hasRealData: false 
-    };
   };
 
   const fetchSpaStatus = async () => {
@@ -467,6 +396,7 @@ function App() {
 
 
 
+  const estimate = heatForecast(spaData, withinSpaHours, heatingHistory, lastKnownRate);
   const guestPage = (
     <div className="app-shell">
       <div className="gradient" aria-hidden></div>
@@ -476,49 +406,30 @@ function App() {
             <p className="eyebrow">Spa Control</p>
             <h1 style={{ marginBottom: '1rem' }}>Quick access</h1>
 
-            {spaData.connected && spaData.spaHeater && spaData.spaMode && spaData.spaTemp && spaData.spaTemp < (spaData.spaSetPoint || 101) && (() => {
-              const estimate = calculateHeatEstimate();
-              if (!estimate) return null;
-              const progressPct = Math.min(100, Math.max(0, ((spaData.spaTemp - 60) / ((spaData.spaSetPoint || 101) - 60)) * 100));
-              return (
-                <div className="card" style={{
-                  background: 'rgba(255,165,0,0.08)',
-                  border: '1px solid rgba(255,165,0,0.25)',
-                  padding: '0.9rem 1rem',
-                  marginBottom: '1.2rem',
-                  borderRadius: '12px'
-                }}>
-                  {/* ETA row */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.55rem' }}>
-                    <p style={{ color: 'var(--accent)', fontSize: '0.95rem', fontWeight: 700, margin: 0 }}>
-                      🔥 {estimate.eta}
-                    </p>
-                    {estimate.ratePerHr && (
-                      <span style={{ fontSize: '0.75rem', color: 'rgba(255,165,0,0.8)', fontWeight: 500 }}>
-                        {estimate.ratePerHr}°F/hr
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Progress bar */}
-                  <div style={{ position: 'relative', height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '99px', overflow: 'hidden' }}>
-                    <div style={{
-                      position: 'absolute', left: 0, top: 0, height: '100%',
-                      width: `${progressPct}%`,
-                      background: 'linear-gradient(90deg, rgba(255,140,0,0.6), rgba(255,200,0,0.9))',
-                      borderRadius: '99px',
-                      transition: 'width 1s ease'
-                    }} />
-                  </div>
-
-                  {/* Labels under bar */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem' }}>
-                    <span className="muted" style={{ fontSize: '0.7rem' }}>{spaData.spaTemp}°F now</span>
-                    <span className="muted" style={{ fontSize: '0.7rem' }}>Target: {spaData.spaSetPoint || 101}°F</span>
-                  </div>
+            {estimate && (
+              <section className="heat-forecast" aria-label="Water temperature forecast">
+                <strong>
+                  {estimate.ready ? 'Target temperature reached' :
+                    estimate.minutes >= 480 ? 'Estimated time to target: 8+ hours' :
+                      `~${estimate.minutes} min · ready by ${estimate.readyTime} PT`}
+                </strong>
+                {!estimate.ready && (
+                  <small>
+                    {estimate.conditional
+                      ? `If heating at ${estimate.rate.toFixed(1)}°F/hr (${estimate.source.toLowerCase()})`
+                      : `${estimate.source} rate · ${estimate.rate.toFixed(1)}°F/hr`}
+                  </small>
+                )}
+                {estimate.pastShutdown && <small>Auto-off is scheduled before this estimate.</small>}
+                <div className="heat-track" aria-hidden="true">
+                  <div style={{width: `${Math.min(100, 100 * (spaData.spaTemp - estimate.start) / (estimate.target - estimate.start))}%`}} />
                 </div>
-              );
-            })()}
+                <div className="heat-labels">
+                  <span>{spaData.spaTemp}°F now</span>
+                  <span>{spaData.spaSetPoint ? 'Target' : 'Assumed target'}: {estimate.target}°F</span>
+                </div>
+              </section>
+            )}
           </div>
           <div className="badge-row tight">
             <span className={`pill ${spaData.connected ? 'pill-success' : 'pill-danger'}`}>
