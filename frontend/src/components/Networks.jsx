@@ -25,7 +25,7 @@ export function NetworkGate({ unavailable, onAllowed }) {
         const session = await getSpaSessionStatus();
         if (!stopped && typeof session?.active === 'boolean') {
           stopped = true;
-          onAllowed(session.active);
+          onAllowed();
         }
       } catch (error) {
         if (stopped) return;

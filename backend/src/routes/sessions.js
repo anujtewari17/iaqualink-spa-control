@@ -1,39 +1,8 @@
-import { requireGuestHours } from '../middleware/spaHours.js';
 import express from 'express';
 import sessionService from '../services/sessionService.js';
 import iaqualinkService from '../services/iaqualink.js';
 
 const router = express.Router();
-
-router.post('/start', requireGuestHours, async (req, res) => {
-    try {
-        const key = req.headers['x-access-key'];
-        const { hours } = req.body;
-        
-        if (!key) return res.status(401).json({ error: 'Missing access key' });
-        
-        const duration = parseInt(hours);
-        if (isNaN(duration) || duration < 1 || duration > 3) {
-            return res.status(400).json({ error: 'Invalid duration. Must be 1, 2, or 3 hours.' });
-        }
-
-        await sessionService.startSession(key, duration);
-        
-        // Automatically turn on the spa hardware
-        try {
-            await iaqualinkService.turnOnSpa();
-        } catch (spaErr) {
-            console.error('[Sessions] Failed to auto-start hardware:', spaErr.message);
-            // We don't fail the session start if the hardware fails to respond,
-            // the user can still try to toggle it manually from the dashboard.
-        }
-
-        res.json({ success: true, message: `Session started for ${duration} hours.` });
-    } catch (err) {
-        console.error('Session Start Error:', err);
-        res.status(500).json({ error: err.message });
-    }
-});
 
 router.get('/status', async (req, res) => {
     try {
@@ -68,7 +37,7 @@ router.get('/status', async (req, res) => {
     }
 });
 
-router.post('/clear', async (req, res) => {
+router.post('/shutdown-and-clear', async (req, res) => {
     try {
         const key = req.headers['x-access-key'];
         if (!key) return res.status(401).json({ error: 'Missing access key' });
@@ -78,6 +47,10 @@ router.post('/clear', async (req, res) => {
             return res.status(403).json({ error: 'Only admins can clear sessions.' });
         }
 
+        // Ending a runtime timer must not cancel its shutdown protection.
+        if (await sessionService.getSession('katmaiguest')) {
+            await iaqualinkService.turnOffAllEquipment();
+        }
         // Clear the guest session
         await sessionService.clearSession('katmaiguest');
         res.json({ success: true, message: 'Session cleared successfully.' });

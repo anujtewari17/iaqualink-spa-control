@@ -85,13 +85,14 @@ class SessionService {
         }
     }
 
-    async startSession(accessKey, durationHours) {
+    async ensureGuestTimer(accessKey) {
         await this.ready;
         const normalizedKey = String(accessKey).trim().toLowerCase();
-        
-        // Remove existing session for this key to allow restarting
-        this.sessions = this.sessions.filter(s => s.accessKey !== normalizedKey);
+        // Never extend a running timer or overwrite one awaiting shutdown.
+        const existing = this.sessions.find(s => s.accessKey === normalizedKey);
+        if (existing) return new Date(existing.endTime) > new Date();
 
+        const durationHours = 3;
         const startTime = new Date();
         const endTime = new Date(startTime.getTime() + durationHours * 60 * 60 * 1000);
 
@@ -103,7 +104,7 @@ class SessionService {
         });
         
         await this.save();
-        console.log(`[SessionService] Started ${durationHours}hr session for ${normalizedKey}`);
+        return true;
     }
 
     async getSession(accessKey) {
@@ -126,17 +127,6 @@ class SessionService {
             ...session,
             timeRemainingMs: end.getTime() - now.getTime()
         };
-    }
-
-    async hasActiveSession(accessKey) {
-        // Admin always has active session
-        const adminKey = String(process.env.ACCESS_KEY).trim().toLowerCase();
-        const normalizedKey = String(accessKey).trim().toLowerCase();
-        
-        if (normalizedKey === adminKey) return true;
-
-        const session = await this.getSession(accessKey);
-        return !!session;
     }
 
     async getAndClearNewlyExpiredSessions() {

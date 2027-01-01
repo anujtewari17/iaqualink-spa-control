@@ -1,7 +1,6 @@
 import { guestNetwork } from '../services/networks.js';
 import dotenv from 'dotenv';
 import accessKeyService from '../services/accessKeyService.js';
-import sessionService from '../services/sessionService.js';
 
 dotenv.config();
 
@@ -23,30 +22,16 @@ export const authMiddleware = async (req, res, next) => {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  if (key === accessKeyService.guestKey && !res.locals.networkChecked) {
-    return guestNetwork(req, res, () => {
-      res.locals.networkChecked = true;
-      return checkSession(req, res, next, key);
-    });
-  }
-  return checkSession(req, res, next, key);
-};
+  if (key !== accessKeyService.guestKey) return next();
 
-async function checkSession(req, res, next, key) {
-  // Allow session routes to be accessed without an active session
-  if (req.baseUrl.includes('/sessions') || req.path.includes('/sessions')) {
-      return next();
-  }
-
-  // Check active session status for all other routes
-  const hasSession = await sessionService.hasActiveSession(key);
-
-  if (!hasSession) {
-    return res.status(402).json({
-      error: 'Session Required',
-      message: 'You must activate a session to access spa controls.'
-    });
-  }
-
-  return next();
+  // A timer limits equipment runtime. It never grants dashboard access.
+  return guestNetwork(req, res, () => {
+    const sessionRoute = req.baseUrl === '/api/sessions';
+    const readStatus = req.method === 'GET' && req.path === '/status';
+    const control = !sessionRoute && req.method === 'POST' &&
+      (req.path.startsWith('/toggle/') || req.path === '/set-heating-rate');
+    if (!readStatus && !control) return res.sendStatus(403);
+    res.locals.guestKey = key;
+    return next();
+  });
 };

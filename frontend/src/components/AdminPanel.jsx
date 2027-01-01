@@ -15,7 +15,7 @@ const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onR
   const [clearing, setClearing] = useState(false);
 
   const handleClearSession = async () => {
-    if (!window.confirm("Are you sure you want to end the active guest session early?")) return;
+    if (!window.confirm("Shut down the equipment and end the guest timer now?")) return;
     setClearing(true);
     try {
       await clearSpaSession();
@@ -77,7 +77,7 @@ const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onR
             <div style={{ marginTop: '1.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '2rem' }}>
               <div className="stat-block">
                 <p className="small-label">
-                  Guest Session Status
+                  Guest shutoff timer
                 </p>
                 <h2 style={{ fontSize: '1.6rem', margin: '0.5rem 0' }}>
                   {guestStatus?.active ? 'Active' : 'Idle'}
@@ -88,7 +88,7 @@ const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onR
                   </p>
                 ) : (
                   <p className="muted" style={{ fontSize: '0.9rem' }}>
-                    Waiting for guest
+                    No active timer
                   </p>
                 )}
               </div>
@@ -110,7 +110,7 @@ const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onR
 
               <div style={{ marginTop: '2.5rem', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '1.5rem' }}>
                 <p className="muted" style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
-                  The guest session system is now fully automated. Guests select up to 3 hours of access, and the system auto-locks when time expires.
+                  Approved guests go straight to the controls. The first equipment command starts a three-hour shutoff timer. Guest controls close at 10 PM Pacific.
                 </p>
               <div style={{ display: 'flex', gap: '1rem', flexDirection: window.innerWidth < 600 ? 'column' : 'row' }}>
                 <button
@@ -127,7 +127,7 @@ const AdminPanel = ({ night, guestStatus, monthlyStats, sessionHistory = [], onR
                       disabled={clearing}
                       style={{ flex: 1, justifyContent: 'center', background: 'rgba(255, 77, 77, 0.1)', color: '#ff4d4d' }}
                     >
-                      {clearing ? 'Ending Session...' : 'End Session Early'}
+                      {clearing ? 'Ending Session...' : 'Shut down equipment'}
                   </button>
                 )}
               </div>

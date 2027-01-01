@@ -70,7 +70,7 @@ export const getSpaSessionHistory = async () => {
 };
 
 export const validateAccessKey = async (key) => {
-  const res = await api.get('/api/status', {
+  const res = await api.get('/api/sessions/status', {
     headers: { 'x-access-key': key },
   });
   return res.data;
@@ -78,18 +78,13 @@ export const validateAccessKey = async (key) => {
 
 export const getAccessKey = () => localStorage.getItem('accessKey');
 
-export const startSpaSession = async (hours = 1) => {
-  const res = await api.post('/api/sessions/start', { hours });
-  return res.data;
-};
-
 export const getSpaSessionStatus = async () => {
   const response = await api.get(`/api/sessions/status`);
   return response.data;
 };
 
 export const clearSpaSession = async () => {
-  const response = await api.post(`/api/sessions/clear`);
+  const response = await api.post(`/api/sessions/shutdown-and-clear`);
   return response.data;
 };
 

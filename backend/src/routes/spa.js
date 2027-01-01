@@ -97,6 +97,9 @@ router.post('/toggle/:device', requireGuestHours, async (req, res) => {
       });
     }
 
+    if (res.locals.guestKey && !await sessionService.ensureGuestTimer(res.locals.guestKey)) {
+      return res.status(409).json({ error: 'Shutdown in progress. Please wait a minute.' });
+    }
     await iaqualinkService.toggleDevice(device);
     console.log(`${device} toggled`);
 

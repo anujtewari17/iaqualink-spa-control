@@ -4,7 +4,6 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import SpaControls from './components/SpaControls';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
-import AccessGate from './components/AccessGate';
 import {
   getSpaStatus,
   toggleSpaDevice,
@@ -105,15 +104,12 @@ function App() {
     message: '',
     device: null
   });
-  const [sessionRequired, setSessionRequired] = useState(false);
-  const resumeGuest = React.useCallback(active => {
+  const resumeGuest = React.useCallback(() => {
     setWithinSpaHours(getWithinSpaHours());
     setSpaData(previous => ({ ...previous, lastUpdate: null, connected: false }));
-    setLoading(active);
-    setSessionRequired(!active);
+    setLoading(true);
     setWifiError('');
   }, []);
-  const [sessionMessage, setSessionMessage] = useState('');
 
   const applyBackendStatus = (status) => {
     setStatusFailures(0);
@@ -257,20 +253,12 @@ function App() {
     try {
       const status = await getSpaStatus();
       applyBackendStatus(status);
-      setSessionRequired(false);
     } catch (err) {
       console.error('Failed to fetch spa status:', err);
       if (err.response?.status === 401) {
         // The stored key is no longer valid, clear it and reload to get the default guest key
         localStorage.removeItem('accessKey');
         window.location.href = '/';
-        return;
-      }
-      if (err.response?.status === 402) {
-        setSessionRequired(true);
-        setSessionMessage(err.response.data.message);
-        // Clear spa data so we don't show stale info behind the gate
-        setSpaData(prev => ({ ...prev, lastUpdate: null }));
         return;
       }
       setStatusFailures((prev) => {
@@ -442,11 +430,11 @@ function App() {
   }, [authenticated, isAdminRoute, localStorage.getItem('accessKey')]);
 
   useEffect(() => {
-    if (!authenticated || isAdminRoute || sessionRequired || wifiError) return;
+    if (!authenticated || isAdminRoute || wifiError) return;
     fetchSpaStatus();
     const interval = setInterval(fetchSpaStatus, 5000);
     return () => clearInterval(interval);
-  }, [authenticated, isAdminRoute, sessionRequired, wifiError]);
+  }, [authenticated, isAdminRoute, wifiError]);
 
   // Priority: Handle new keys in the URL even if already authenticated
   useEffect(() => {
@@ -458,7 +446,6 @@ function App() {
       console.log('New key detected in URL, updating session...');
       handleLogin(urlKey);
       // Reset critical states for the new identity
-      setSessionRequired(false);
       setLoading(true);
       setIsAdmin(null);
       fetchSpaStatus();
@@ -542,7 +529,7 @@ function App() {
             </span>
             {spaData.session?.active && (
               <span className="pill pill-ghost" style={{ border: '1px solid rgba(255,255,255,0.2)', color: 'var(--brand)' }}>
-                ⏳ {Math.ceil(spaData.session.timeRemainingMs / 60000)}m remaining
+                ⏳ {Math.ceil(spaData.session.timeRemainingMs / 60000)}m until auto-off
               </span>
             )}
             <span className="pill pill-ghost">Updated {lastUpdatedLabel}</span>
@@ -560,7 +547,7 @@ function App() {
             commandMessage={commandState.message}
             commandActive={commandState.active}
             onToggle={handleToggle}
-            disabled={loading || !withinSpaHours || commandState.active}
+            disabled={loading || !spaData.connected || !spaData.lastUpdate || !withinSpaHours || commandState.active}
           />
         </main>
       </div>
@@ -595,8 +582,6 @@ function App() {
         element={
           loading && !spaData.lastUpdate ? (
             loadingScreen
-          ) : sessionRequired ? (
-            <AccessGate withinSpaHours={withinSpaHours} onUnlocked={fetchSpaStatus} />
           ) : (
             guestPage
           )
