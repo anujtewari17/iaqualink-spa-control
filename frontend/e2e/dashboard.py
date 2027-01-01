@@ -103,6 +103,21 @@ class Dashboard(unittest.TestCase):
         expect(self.page.locator('body')).to_contain_text('175m until auto-off')
         self.assertFalse(self.writes)
 
+    def test_heating_progress(self):
+        self.login()
+        self.dashboard()
+        body = self.page.locator('body')
+        expect(body).to_contain_text('Checking temperature')
+        self.status['spaHeater'] = True
+        self.page.clock.fast_forward(6000)
+        expect(body).to_contain_text('🔥 Heating')
+        expect(self.page.locator('.heat-forecast')).to_be_visible()
+        self.status['spaTemp'] = 101
+        self.page.clock.fast_forward(6000)
+        expect(body).to_contain_text('✅ Ready')
+        expect(body).to_contain_text('175m until auto-off')
+        self.assertFalse(self.writes)
+
     def test_network_approval_without_session(self):
         self.allowed = False
         self.status.update(spaMode=False,session=None)
@@ -118,6 +133,7 @@ class Dashboard(unittest.TestCase):
         self.login(night=True)
         self.dashboard()
         expect(self.page.locator('.heat-forecast')).to_have_count(0)
+        expect(self.page.get_by_text('Spa mode on', exact=True)).to_be_visible()
         for button in self.page.locator('.ctrl-btn').all():
             expect(button).to_be_disabled()
         self.assertFalse(self.writes)
@@ -153,6 +169,8 @@ class Dashboard(unittest.TestCase):
         self.login()
         self.page.locator('.spa-btn').click()
         expect(self.page.locator('.spa-btn')).to_be_enabled(timeout=11000)
+        expect(self.page.locator('body')).to_contain_text('Starting heater…')
+        expect(self.page.locator('body')).not_to_contain_text('Change unconfirmed')
         self.assertEqual(self.writes,['/api/toggle/spa-mode','/api/toggle/spa-heater'])
 
     def test_one_jet_press_during_delayed_feedback(self):

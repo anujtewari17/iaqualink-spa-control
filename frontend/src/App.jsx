@@ -1,5 +1,5 @@
 import { changeEquipment } from './services/equipment';
-import { canForecast, measuredRate, heatForecast } from './services/heatForecast';
+import { canForecast, measuredRate, heatForecast, heatingLabel } from './services/heatForecast';
 import { NetworkGate } from './components/Networks';
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -102,6 +102,7 @@ function App() {
 
   const applyBackendStatus = (status) => {
     setStatusFailures(0);
+    if (!status.spaMode) setRequestedAt(null);
     const now = status.lastUpdate ? new Date(status.lastUpdate) : new Date();
     const currentTemp = status.spaMode && Number.isFinite(status.spaTemp) ? status.spaTemp : null;
 
@@ -177,6 +178,7 @@ function App() {
     if (isAdminRoute) checkAdmin();
   };
 
+  const [requestedAt, setRequestedAt] = useState(null);
   const operating = React.useRef(false);
   const statusRequest = React.useRef(0);
   const polling = React.useRef(false);
@@ -218,14 +220,25 @@ function App() {
     const label = device === 'spa' ? 'spa' : device === 'jet-pump' ? 'jets' : 'filter pump';
     setCommandState({ active: true, message: `Updating ${label}…`, device });
     let message = '';
+    let heaterRequested = false;
     try {
       const { status, confirmed } = await changeEquipment(device, spaData, {
         read: getSpaStatus,
-        toggle: toggleSpaDevice,
+        toggle: async circuit => {
+          await toggleSpaDevice(circuit);
+          if (circuit === 'spa-heater' && !spaData.spaMode) {
+            heaterRequested = true;
+            setRequestedAt(Date.now());
+          }
+        },
         wait: () => new Promise(resolve => setTimeout(resolve, 2000))
       });
       if (status) applyBackendStatus(status);
-      if (!confirmed) message = 'Change unconfirmed. Check the equipment before trying again.';
+      // The temperature label tracks an accepted heater request even when
+      // the controller never reports the burner signal.
+      if (!confirmed && !(heaterRequested && status?.connected && status.spaMode)) {
+        message = 'Change unconfirmed. Check the equipment before trying again.';
+      }
     } catch {
       message = 'Could not confirm the change. Check the equipment before trying again.';
     } finally {
@@ -340,7 +353,7 @@ function App() {
           <SpaControls
             spaMode={spaData.spaMode}
             spaTemp={spaData.spaTemp}
-            spaHeater={spaData.spaHeater}
+            heatingStatus={heatingLabel(spaData, estimate, heatingHistory, requestedAt)}
             jetPump={spaData.jetPump}
             filterPump={spaData.filterPump}
             connected={spaData.connected}

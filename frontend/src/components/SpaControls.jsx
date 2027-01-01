@@ -2,7 +2,7 @@ import React from 'react';
 
 function SpaControls({
   spaMode,
-  spaHeater,
+  heatingStatus,
   spaTemp,
   jetPump,
   filterPump,
@@ -38,9 +38,7 @@ function SpaControls({
       </div>
       
       <p role="status" style={{ marginBottom: '1rem' }}>
-        {connected
-          ? `Spa mode ${spaMode ? 'on' : 'off'} · ${spaHeater ? 'Heater reported on' : 'Heating unconfirmed'}`
-          : 'Equipment status unavailable'}
+        {heatingStatus}
       </p>
 
       {commandMessage && (

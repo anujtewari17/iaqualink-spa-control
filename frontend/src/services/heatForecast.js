@@ -38,3 +38,32 @@ export function heatForecast(status, withinHours, history, savedRate, now = Date
     conditional: !measured && !status.spaHeater
   };
 }
+
+// Only consecutive observations count. A sleeping phone can miss an entire cycle.
+export function heatingLabel(status, forecast, history, requestedAt, now = Date.now()) {
+  if (!status.connected) return 'Equipment status unavailable';
+  if (!status.spaMode) return 'Spa mode off';
+  if (forecast?.ready) return '✅ Ready';
+  if (!forecast) return status.spaHeater ? '🔥 Heating' : 'Spa mode on';
+
+  const minute = 60000;
+  const last = history.at(-1);
+  if (last && now - last.time <= 2 * minute) {
+    let start = history.length - 1;
+    while (start > 0 && history[start].time - history[start - 1].time <= 2 * minute) start--;
+    const readings = history.slice(start);
+    const baseline = readings.findLast(h => last.time - h.time >= 15 * minute);
+    if (baseline && last.temp <= baseline.temp) return '⚠️ Temperature not rising';
+
+    // Require two distinct rises, so one sensor jump cannot indicate heating.
+    const recent = readings.filter(h => last.time - h.time <= 10 * minute);
+    const first = recent[0];
+    if (last.temp >= first.temp + 2 && measuredRate(recent) &&
+        recent.some(h => h.temp > first.temp && h.temp < last.temp)) {
+      return '🔥 Heating';
+    }
+  }
+  if (status.spaHeater) return '🔥 Heating';
+  if (requestedAt && now - requestedAt < 3 * minute) return 'Starting heater…';
+  return 'Spa mode on · Checking temperature…';
+}
