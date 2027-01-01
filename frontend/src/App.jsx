@@ -1,3 +1,4 @@
+import { Brand, Lake } from './components/SpaArt';
 import { changeEquipment } from './services/equipment';
 import { canForecast, measuredRate, heatForecast, heatingLabel } from './services/heatForecast';
 import { NetworkGate } from './components/Networks';
@@ -300,15 +301,24 @@ function App() {
 
   const estimate = heatForecast(spaData, withinSpaHours, heatingHistory, lastKnownRate);
   const guestPage = (
-    <div className="app-shell">
-      <div className="gradient" aria-hidden></div>
-      <div className="app compact">
-        <header className="compact-hero card">
-          <div>
-            <p className="eyebrow">Spa Control</p>
-            <h1 style={{ marginBottom: '1rem' }}>Quick access</h1>
-
-            {estimate && (
+    <div className="dashboard">
+      <div className="dashboard-inner">
+        <header className="mast">
+          <Brand/>
+          <span className={spaData.connected ? 'online' : 'offline'}>
+            {spaData.connected ? 'Online' : 'Offline'}
+          </span>
+        </header>
+        <section className="overview">
+          <div className="scenery">
+            <Lake/>
+            <div className="reading">
+              <span>Water temperature</span>
+              <b>{spaData.connected && spaData.spaMode && spaData.spaTemp > 0 ? spaData.spaTemp : '–'}<sup>°F</sup></b>
+              <div role="status">{heatingLabel(spaData, estimate, heatingHistory, requestedAt)}</div>
+            </div>
+          </div>
+          {estimate && (
               <section className="heat-forecast" aria-label="Water temperature forecast">
                 <strong>
                   {estimate.ready ? 'Target temperature reached' :
@@ -332,28 +342,21 @@ function App() {
                 </div>
               </section>
             )}
-          </div>
-          <div className="badge-row tight">
-            <span className={`pill ${spaData.connected ? 'pill-success' : 'pill-danger'}`}>
-              {spaData.connected ? '🟢 Online' : '🔴 Offline'}
-            </span>
-            <span className={`pill ${withinSpaHours ? 'pill-info' : 'pill-warning'}`}>
-              {withinSpaHours ? '5a–10p PT Access' : 'Outside hours (10p–5a PT)'}
-            </span>
-            {spaData.session?.active && (
-              <span className="pill pill-ghost" style={{ border: '1px solid rgba(255,255,255,0.2)', color: 'var(--brand)' }}>
-                ⏳ {Math.ceil(spaData.session.timeRemainingMs / 60000)}m until auto-off
-              </span>
-            )}
-            <span className="pill pill-ghost">Updated {lastUpdatedLabel}</span>
-          </div>
-        </header>
-
+          {spaData.session?.active && (
+            <div className="timer">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>
+              </svg>
+              {Math.ceil(spaData.session.timeRemainingMs / 60000)}m until auto-off
+            </div>
+          )}
+        </section>
+        <div className={withinSpaHours ? 'hours' : 'hours closed'}>
+          {withinSpaHours ? 'Access from 5 AM to 10 PM PT' : 'Outside hours · Controls reopen at 5 AM PT'}
+        </div>
         <main className="app-main compact-main">
           <SpaControls
             spaMode={spaData.spaMode}
-            spaTemp={spaData.spaTemp}
-            heatingStatus={heatingLabel(spaData, estimate, heatingHistory, requestedAt)}
             jetPump={spaData.jetPump}
             filterPump={spaData.filterPump}
             connected={spaData.connected}
@@ -363,6 +366,7 @@ function App() {
             disabled={loading || !spaData.connected || !spaData.lastUpdate || !withinSpaHours || commandState.active}
           />
         </main>
+        <footer>Updated {lastUpdatedLabel}</footer>
       </div>
     </div>
   );

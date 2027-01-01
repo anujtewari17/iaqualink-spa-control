@@ -65,5 +65,5 @@ export function heatingLabel(status, forecast, history, requestedAt, now = Date.
   }
   if (status.spaHeater) return '🔥 Heating';
   if (requestedAt && now - requestedAt < 3 * minute) return 'Starting heater…';
-  return 'Spa mode on · Checking temperature…';
+  return 'Checking temperature…';
 }

@@ -155,8 +155,22 @@ class Dashboard(unittest.TestCase):
         expect(self.page.get_by_text('Check again',exact=True)).to_be_visible()
         expect(self.page.locator('.spa-btn')).to_have_count(0)
 
+    def test_small_screen_layout(self):
+        self.page.set_viewport_size(dict(width=320, height=670))
+        self.login()
+        self.dashboard()
+        self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        for button in self.page.locator('.ctrl-btn').all():
+            self.assertGreaterEqual(button.bounding_box()['height'], 44)
+            expect(button).to_have_attribute('aria-pressed', 'true')
+        self.assertFalse(self.writes)
+
     def test_admin_approval_and_email(self):
         self.login('owner')
+        logout = self.page.get_by_role('button', name='Logout').bounding_box()
+        title = self.page.locator('header .eyebrow').bounding_box()
+        self.assertLessEqual(title['x'] + title['width'], logout['x'])
+        self.assertLessEqual(logout['x'] + logout['width'], self.page.viewport_size['width'])
         self.page.on('dialog',lambda dialog: dialog.accept())
         self.page.get_by_text('Approve for Redding').click()
         expect(self.page.get_by_text('Approve for Redding')).to_have_count(0)

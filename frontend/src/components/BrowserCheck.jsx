@@ -65,6 +65,6 @@ export default function BrowserCheck({ children }) {
     <p role="status">{state === 'checking' ? 'Checking your browser…' :
       state === 'expired' ? 'Your browser check expired.' : 'Could not verify your browser.'}</p>
     <div ref={widget} />
-    {state !== 'checking' && <button onClick={() => location.reload()}>Check again</button>}
+    {state !== 'checking' && <button className="btn-primary" onClick={() => location.reload()}>Check again</button>}
   </main>;
 }
