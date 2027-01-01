@@ -1,3 +1,4 @@
+import { changeEquipment } from './services/equipment';
 import { canForecast, measuredRate, heatForecast } from './services/heatForecast';
 import { NetworkGate } from './components/Networks';
 import React, { useState, useEffect } from 'react';
@@ -173,17 +174,21 @@ function App() {
     localStorage.setItem('accessKey', key);
     setWifiError('');
     setAuthenticated(true);
-    // Explicitly re-check admin status after a manual login
-    checkAdmin();
+    if (isAdminRoute) checkAdmin();
   };
 
+  const operating = React.useRef(false);
+  const statusRequest = React.useRef(0);
+  const polling = React.useRef(false);
   const fetchSpaStatus = async () => {
-    if (!authenticated) return;
+    if (!authenticated || operating.current || polling.current) return;
+    polling.current = true;
+    const request = ++statusRequest.current;
     try {
       const status = await getSpaStatus();
-      applyBackendStatus(status);
+      if (request === statusRequest.current) applyBackendStatus(status);
     } catch (err) {
-      console.error('Failed to fetch spa status:', err);
+      if (request !== statusRequest.current) return;
       if (err.response?.status === 401) {
         // The stored key is no longer valid, clear it and reload to get the default guest key
         localStorage.removeItem('accessKey');
@@ -198,152 +203,36 @@ function App() {
         return next;
       });
     } finally {
-      setLoading(false);
+      if (request === statusRequest.current) {
+        polling.current = false;
+        setLoading(false);
+      }
     }
   };
 
   const handleToggle = async (device) => {
-    if (!authenticated) return;
-    if (commandState.active && commandState.device === device) {
-      setCommandState((prev) => ({
-        ...prev,
-        message: 'Working on your previous request...'
-      }));
-      return;
-    }
-
-    const setCommandMessage = (message) =>
-      setCommandState({ active: true, message, device });
-
-    const ensureSpaStarts = async (retries = 3) => {
-      let latestStatus = await getSpaStatus();
-      
-      // If spa is already fully on, return immediately
-      if (latestStatus?.spaMode && latestStatus?.spaHeater) {
-        return latestStatus;
-      }
-
-      for (let attempt = 0; attempt < retries; attempt++) {
-        const attemptLabel = attempt === 0
-          ? 'Starting spa...'
-          : `Retrying to start spa (attempt ${attempt + 1}/${retries})...`;
-        setCommandMessage(attemptLabel);
-
-        // Only toggle if the current state doesn't match the target state (ON)
-        if (!latestStatus?.spaMode) {
-          await toggleSpaDevice('spa-mode');
-        }
-        if (!latestStatus?.spaHeater) {
-          await toggleSpaDevice('spa-heater');
-        }
-
-        // Wait for system to receive and update state
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        latestStatus = await getSpaStatus();
-
-        if (latestStatus?.spaMode && latestStatus?.spaHeater) {
-          break;
-        }
-      }
-
-      return latestStatus;
-    };
-
-    const ensureDeviceState = async (targetState, statusKey, retries = 3) => {
-      let latestStatus = await getSpaStatus();
-      const friendlyName =
-        statusKey === 'jetPump' ? 'jet pump' : 'filter pump';
-
-      // If the device is already in the target state, return immediately
-      if (latestStatus && Boolean(latestStatus[statusKey]) === targetState) {
-        return latestStatus;
-      }
-
-      for (let attempt = 0; attempt < retries; attempt++) {
-        const attemptLabel = attempt === 0
-          ? `Sending ${friendlyName} command...`
-          : `Confirming ${friendlyName} change (attempt ${attempt + 1}/${retries})...`;
-        setCommandMessage(attemptLabel);
-
-        // Only toggle if the current state doesn't match the target state
-        if (latestStatus && Boolean(latestStatus[statusKey]) !== targetState) {
-          await toggleSpaDevice(device);
-        }
-
-        // Wait for system to receive and update state
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        latestStatus = await getSpaStatus();
-        
-        if (latestStatus && Boolean(latestStatus[statusKey]) === targetState) {
-          break;
-        }
-      }
-
-      return latestStatus;
-    };
-
+    if (!authenticated || operating.current || !spaData.connected || !getWithinSpaHours()) return;
+    operating.current = true;
+    polling.current = false;
+    ++statusRequest.current;
+    const label = device === 'spa' ? 'spa' : device === 'jet-pump' ? 'jets' : 'filter pump';
+    setCommandState({ active: true, message: `Updating ${label}…`, device });
+    let message = '';
     try {
-      setLoading(true);
-
-      if (device === 'spa') {
-        const targetOn = !spaData.spaMode;
-
-        if (targetOn) {
-          const status = await ensureSpaStarts();
-          if (status) applyBackendStatus(status);
-        } else {
-          setCommandState({ active: true, message: 'Shutting spa down...' });
-          
-          let currentStatus = await getSpaStatus();
-          if (currentStatus) {
-            // Only toggle off if currently on to prevent accidental activation
-            if (currentStatus.spaMode) {
-              await toggleSpaDevice('spa-mode');
-            }
-            if (currentStatus.spaHeater) {
-              await toggleSpaDevice('spa-heater');
-            }
-            if (currentStatus.filterPump) {
-              await toggleSpaDevice('filter-pump');
-            }
-          } else {
-            // Fallback to local react state if status fetch fails
-            if (spaData.spaMode) await toggleSpaDevice('spa-mode');
-            if (spaData.spaHeater) await toggleSpaDevice('spa-heater');
-            if (spaData.filterPump) await toggleSpaDevice('filter-pump');
-          }
-
-          // Wait and get updated status
-          await new Promise((resolve) => setTimeout(resolve, 2000));
-          const status = await getSpaStatus();
-          if (status) applyBackendStatus(status);
-        }
-      } else {
-        const targetOn = device === 'jet-pump' ? !spaData.jetPump : !spaData.filterPump;
-        const statusKey = device === 'jet-pump' ? 'jetPump' : 'filterPump';
-        const status = await ensureDeviceState(targetOn, statusKey);
-
-        if (status) {
-          applyBackendStatus(status);
-        } else {
-          setCommandMessage('Waiting for backend reading...');
-        }
-      }
-
-      // Refresh status shortly after sending commands
-      setTimeout(fetchSpaStatus, 2000);
-    } catch (err) {
-      console.error(`Failed to toggle ${device}:`, err);
+      const { status, confirmed } = await changeEquipment(device, spaData, {
+        read: getSpaStatus,
+        toggle: toggleSpaDevice,
+        wait: () => new Promise(resolve => setTimeout(resolve, 2000))
+      });
+      if (status) applyBackendStatus(status);
+      if (!confirmed) message = 'Change unconfirmed. Check the equipment before trying again.';
+    } catch {
+      message = 'Could not confirm the change. Check the equipment before trying again.';
     } finally {
-      setLoading(false);
-      setCommandState({ active: false, message: '', device: null });
+      operating.current = false;
+      setCommandState({ active: false, message, device: null });
     }
   };
-
-  useEffect(() => {
-    if (!authenticated) return;
-    checkAdmin();
-  }, [authenticated]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -362,7 +251,7 @@ function App() {
     if (!authenticated || isAdminRoute || wifiError) return;
     fetchSpaStatus();
     const interval = setInterval(fetchSpaStatus, 5000);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); polling.current = false; ++statusRequest.current; };
   }, [authenticated, isAdminRoute, wifiError]);
 
   // Priority: Handle new keys in the URL even if already authenticated

@@ -1,0 +1,30 @@
+name: Spa regression checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix frontend --no-audit --no-fund
+      - run: node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js cloudflare/security.test.mjs
+      - name: Verify both published dashboards match the build
+        run: |
+          npm --prefix frontend run build
+          cmp frontend/dist/index.html docs/index.html
+          sed 's#\./assets/#../assets/#g' frontend/dist/index.html | cmp - docs/admin/index.html
+          for asset in frontend/dist/assets/*; do
+            cmp "$asset" "docs/assets/$(basename "$asset")"
+          done
+      - run: python -m pip install playwright==1.55.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python frontend/e2e/dashboard.py
