@@ -50,22 +50,22 @@ const label = (history, data = {}, requested = null, open = true) =>
 
 test('startup requires a recent heater request and ends after three minutes', () => {
   assert.equal(label([], {}, now-10000), 'Starting heater…');
-  assert.match(label([], {}, now-180000), /Checking/);
+  assert.equal(label([], {}, now-180000), 'Spa mode on');
   assert.equal(label([], {spaHeater:true}), '🔥 Heating');
   assert.equal(label([], {}, null, false), 'Spa mode on');
 });
 
 test('warming needs sustained evidence, independent of the saved forecast', () => {
   assert.equal(label(samples([50,50,51,52])), '🔥 Heating');
-  assert.match(label(samples([50,50,50,52])), /Checking/);
-  assert.match(label(samples([40,45,49,52])), /Checking/);
+  assert.equal(label(samples([50,50,50,52])), 'Up 2°F in 3 min');
+  assert.equal(label(samples([40,45,49,52])), 'Up 12°F in 3 min');
 });
 
 test('15 minutes without a rise warns, even after earlier warming', () => {
   const flat = Array(16).fill(52);
-  assert.match(label(samples(flat.slice(1))), /Checking/);
+  assert.equal(label(samples(flat.slice(1))), 'Steady for 14 min');
   assert.match(label(samples([49,50,51,...flat]), {spaHeater:true}), /Temperature not rising/);
-  assert.match(label(samples(flat).filter((_,i) => i === 0 || i === 15)), /Checking/);
+  assert.equal(label(samples(flat).filter((_,i) => i === 0 || i === 15)), 'Spa mode on');
   assert.equal(label(samples([...flat,53,54]), {spaTemp:54}), '🔥 Heating');
 });
 
@@ -73,4 +73,16 @@ test('ready, off and disconnected take precedence over heating', () => {
   assert.equal(label([], {spaTemp:101,spaHeater:true}), '✅ Ready');
   assert.equal(label([], {spaMode:false}), 'Spa mode off');
   assert.equal(label([], {connected:false}), 'Equipment status unavailable');
+});
+
+test('slow warming stays visible without claiming heater activity', () => {
+  assert.equal(label(samples([51,51,51,52])), 'Up 1°F in 3 min');
+  assert.equal(label(samples([53,52])), 'Down 1°F in 1 min');
+  assert.equal(label(samples([52,53,52,52])), 'Steady for 1 min');
+});
+
+test('a sleeping phone can report a session change without assuming continuous heat', () => {
+  const history = [{time:now-600000,temp:47,timer:123},{time:now,temp:52,timer:123}];
+  assert.equal(label(history), 'Up 5°F in 10 min');
+  assert.equal(label(history, {}, null, false), 'Spa mode on');
 });

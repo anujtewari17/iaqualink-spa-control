@@ -103,11 +103,29 @@ class Dashboard(unittest.TestCase):
         expect(self.page.locator('body')).to_contain_text('175m until auto-off')
         self.assertFalse(self.writes)
 
+    def test_temperature_feedback_without_heater_signal(self):
+        self.status['session']['endTime'] = '2026-12-30T21:29:00Z'
+        self.login()
+        self.dashboard()
+        label = self.page.locator('.reading [role=status]')
+        expect(label).to_have_text('Spa mode on')
+        self.page.clock.fast_forward(65000)
+        expect(label).to_have_text('Steady for 1 min')
+        self.status['spaTemp'] = 53
+        self.page.clock.fast_forward(65000)
+        expect(label).to_have_text('Up 1°F in 2 min')
+        self.status['spaTemp'] = 56
+        self.page.clock.fast_forward(300000)
+        expect(label).to_have_text('Up 4°F in 7 min')
+        expect(self.page.locator('.heat-forecast')).to_contain_text('56°F')
+        expect(self.page.locator('body')).to_contain_text('175m until auto-off')
+        self.assertFalse([path for path in self.writes if '/toggle/' in path])
+
     def test_heating_progress(self):
         self.login()
         self.dashboard()
         body = self.page.locator('body')
-        expect(body).to_contain_text('Checking temperature')
+        expect(body).to_contain_text('Spa mode on')
         self.status['spaHeater'] = True
         self.page.clock.fast_forward(6000)
         expect(body).to_contain_text('🔥 Heating')

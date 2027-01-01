@@ -47,6 +47,7 @@ export function heatingLabel(status, forecast, history, requestedAt, now = Date.
   if (!forecast) return status.spaHeater ? '🔥 Heating' : 'Spa mode on';
 
   const minute = 60000;
+  const starting = requestedAt && now - requestedAt < 3 * minute;
   const last = history.at(-1);
   if (last && now - last.time <= 2 * minute) {
     let start = history.length - 1;
@@ -58,12 +59,27 @@ export function heatingLabel(status, forecast, history, requestedAt, now = Date.
     // Require two distinct rises, so one sensor jump cannot indicate heating.
     const recent = readings.filter(h => last.time - h.time <= 10 * minute);
     const first = recent[0];
-    if (last.temp >= first.temp + 2 && measuredRate(recent) &&
-        recent.some(h => h.temp > first.temp && h.temp < last.temp)) {
-      return '🔥 Heating';
+    const rising = last.temp >= first.temp + 2 && measuredRate(recent) &&
+      recent.some(h => h.temp > first.temp && h.temp < last.temp);
+    if (status.spaHeater || rising) return '🔥 Heating';
+    if (starting) return 'Starting heater…';
+
+    // Describe the readings even when we cannot infer burner activity.
+    // Across sleep gaps only compare temperatures from the same timed session.
+    const reference = last.timer ? history[0] : first;
+    const delta = last.temp - reference.temp;
+    const minutes = Math.floor((last.time - reference.time) / minute);
+    if (delta) {
+      const elapsed = minutes > 0 ? ` in ${minutes} min` : '';
+      return `${delta > 0 ? 'Up' : 'Down'} ${Math.abs(delta)}°F${elapsed}`;
     }
+    let since = last.time;
+    for (let i = readings.length - 2; i >= 0 && readings[i].temp === last.temp; i--) {
+      since = readings[i].time;
+    }
+    const steady = Math.floor((last.time - since) / minute);
+    if (steady > 0) return `Steady for ${steady} min`;
   }
   if (status.spaHeater) return '🔥 Heating';
-  if (requestedAt && now - requestedAt < 3 * minute) return 'Starting heater…';
-  return 'Checking temperature…';
+  return starting ? 'Starting heater…' : 'Spa mode on';
 }
